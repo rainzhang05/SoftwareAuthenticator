@@ -278,8 +278,16 @@ jobs:
   # operation reaches against its scrub there too. CARGO_INCREMENTAL=0 above
   # applies here as everywhere, unlike a local build; the scrub bounds were
   # measured both ways.
+  #
+  # A fork's scheduled run skips it. GitHub is short of macOS arm64 runners,
+  # and since October 2026 that run has never been given one: the job waits
+  # 15 minutes, is cancelled as "not acquired by Runner of type hosted", and
+  # fails a run whose other jobs passed. The parent repository's scheduled
+  # run gets one, so new stable Rust is still checked on macOS every week.
+  # Drop the condition once the shortage is over.
   test-macos:
     name: test (macOS, portable crates)
+    if: github.event_name != 'schedule' || !github.event.repository.fork
     runs-on: macos-latest
     timeout-minutes: 30
     permissions:
