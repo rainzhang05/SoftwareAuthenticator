@@ -262,14 +262,15 @@ The [browser](../tests/browser/README.md#acceptance-workflow) and
 [desktop](../tests/desktop/README.md) acceptance workflows run only when
 dispatched.
 
-Dependabot proposes updates every week, for Cargo only to releases at least
-seven days old. Cargo updates that are semver-compatible, add no package, gain
-no version published under seven days ago and pass every workflow merge
-automatically. A held pull request stays open with the reason in the log of its
-**Dependabot auto-merge** run, and is judged again when that run is re-run or
-Dependabot pushes to it; otherwise merge it by hand. Commit changes to
-`Cargo.lock` and `fuzz/Cargo.lock` together, and when Security fails on an
-advisory, update the crate by hand rather than wait for Dependabot.
+Dependabot proposes Cargo updates every week, only to releases at least seven
+days old, and Actions updates every month. Cargo updates that are
+semver-compatible, add no package, gain no version published under seven days
+ago and pass every workflow merge automatically. A held pull request stays open
+with the reason in the log of its **Dependabot auto-merge** run, and is judged
+again when that run is re-run or Dependabot pushes to it; otherwise merge it by
+hand. Commit changes to `Cargo.lock` and `fuzz/Cargo.lock` together, and when
+Security fails on an advisory, update the crate by hand rather than wait for
+Dependabot.
 
 `main` is the development branch, and its commits are tested after they are
 pushed. `stable` follows the newest commit on `main` that passed CI, E2E and
