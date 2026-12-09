@@ -116,10 +116,11 @@ the end-to-end tests run python-fido2 and libfido2 on x86_64 and arm64.
 | libfido2 1.14 | ✓ | | PIN, credential management, U2F and `hmac-secret` |
 
 - **Chromium** uses a security key for passkeys only if it has a PIN, and
-  otherwise says "Your device can't be used with this site". After Deny, or
-  30 seconds, it shows "Something went wrong" until you click Cancel. Its
-  `getPublicKey()` returns null for ML-DSA, and `toJSON()` leaves the key out,
-  so sites read it from the attestation object.
+  otherwise says "Your device can't be used with this site". After Deny, or 30
+  seconds, it shows "Something went wrong" until you click Cancel. Its
+  `getPublicKey()` returns null, and `toJSON()` leaves the key out, for the
+  P-384, P-521, ES256K, Ed448 and Brainpool algorithms, so sites read those keys
+  from the attestation object.
 - **Firefox** drops algorithms it does not know, so an ML-DSA-only request
   fails with `NotAllowedError`. On a key without a PIN, its account chooser
   shows "Unknown account", since the key then leaves user names out (CTAP 2.3

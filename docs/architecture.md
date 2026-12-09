@@ -145,15 +145,15 @@ clock.
 
 Standard `0x0A` (§6.8) and the backwards-compatible preview `0x41` (§6.13)
 share one implementation and see discoverable credentials only; getInfo adds
-`credentialMgmtPreview` and `FIDO_2_1_PRE` to `credMgmt`. The preview has the
-six prototype subcommands plus standard user updates (subcommand 7), which
-libfido2 1.14 sends, and accepts the unscoped token of a legacy getPinToken,
-until a registration or sign-in consumes it after user presence, or it
-expires or is rotated, or the key is reset or restarted. MAC failures never
-spend persistent PIN retries. Enumeration cursors remember their command
-family, token and authorization: continuations carry no MAC but recheck them,
-and switching families, changing authority or changing the credentials clears
-them, while WINK and LOCK do not. The native client uses `0x0A`.
+the option `credentialMgmtPreview` and the version `FIDO_2_1_PRE` to `credMgmt`.
+The preview has the six prototype subcommands plus standard user updates
+(subcommand 7), which libfido2 1.14 sends, and accepts the unscoped token of a
+legacy getPinToken, until a registration or sign-in consumes it after user
+presence, or it expires or is rotated, or the key is reset or restarted. MAC
+failures never spend persistent PIN retries. Enumeration cursors remember their
+command family, token and authorization: continuations carry no MAC but recheck
+them, and switching families, changing authority or changing the credentials
+clears them, while WINK and LOCK do not. The native client uses `0x0A`.
 
 ### Persistent read-only management
 
@@ -175,6 +175,10 @@ stores no token.
 ├── keys/device.key         root key for the attestation record
 ├── keys/credential.key     root key for everything else; a reset replaces it
 ├── credentials/<hash>      one file per stored credential, named by an HMAC of its ID
+├── credential-format       marks the managed layout (see Membership)
+├── credential-set/         credentials/ once the layout is managed
+│   ├── active              the membership manifest
+│   └── records/<hash>      records written since
 ├── pin-state               the PIN hash, retries and configuration
 ├── large-blobs             the serialized large-blob array
 ├── signature-counter       the counter that sealed credentials share
@@ -391,9 +395,9 @@ and removes U2F_V2 from getInfo; a PIN alone does not.
 
 ## The `pqkey` command
 
-- `pin`, `passkeys` and `reset` talk to the running key over CTAP through its
-  hidraw node, as a security key's management app does, so the key's own PIN
-  checks and approvals apply.
+- `pin`, `config`, `passkeys` and `reset` talk to the running key over CTAP
+  through its hidraw node, as a security key's management app does, so the
+  key's own PIN checks and approvals apply.
 - `repair` works on the state directory itself, and never stops or starts the
   key, since the advice that leads to it keeps a copy of the directory first.
 - `setup`, which `install.sh` runs, installs the udev rules and loads uhid at

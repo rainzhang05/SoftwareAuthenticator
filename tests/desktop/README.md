@@ -104,7 +104,6 @@ the final boundary.
 scripts/install-tests.sh
 python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v
 python3 -m unittest discover -s tests/desktop -p 'test_*.py' -v
-python3 -m unittest discover -s tests/browser -p 'test_*.py' -v
 actionlint .github/workflows/desktop.yml .github/workflows/ci.yml
 shellcheck -x -P SCRIPTDIR install.sh scripts/desktop-acceptance.sh scripts/check.sh scripts/lib.sh
 ```

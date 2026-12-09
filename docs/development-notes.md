@@ -39,17 +39,17 @@ and `browser.sh` print one line per step and keep each step's output in
 `target/scripts/`.
 
 `check.sh --quick` runs formatting, actionlint and shellcheck, a check that
-`fuzz/Cargo.lock` is current, the installer tests, the Python tests of the
-browser and desktop harnesses and of the end-to-end ML-DSA verifier, and
-clippy, tests and doctests: of the workspace and the fuzz crate on Linux, of
-the portable crates on macOS. The full run adds the release build, rustdoc,
-the residue tests in release, Rust 1.89 (a check, and the residue tests in
-debug and release), every feature combination, `cargo audit` and `cargo deny`
-on both lockfiles, line coverage of at least 85%, the tests of the auto-merge
-and promotion scripts, and a fuzz smoke run (a build with `fuzz.yml`'s nightly
-pins, then 30 seconds per target). It says why it skips a check (one that needs
-Linux, on macOS; a missing tool, with how to get it; lints CI runs elsewhere),
-never runs the end-to-end tests, and leaves tracked files as they are.
+`fuzz/Cargo.lock` resolves the fuzz crate, the installer tests, the Python tests
+of the browser and desktop harnesses and of the end-to-end ML-DSA verifier, and
+clippy, tests and doctests: of the workspace and the fuzz crate on Linux, of the
+portable crates on macOS. The full run adds the release build, rustdoc, the
+residue tests in release, Rust 1.89 (a check, and the residue tests in debug and
+release), every feature combination, `cargo audit` and `cargo deny` on both
+lockfiles, line coverage of at least 85%, the tests of the auto-merge and
+promotion scripts, and a fuzz smoke run (a build with `fuzz.yml`'s nightly pins,
+then 30 seconds per target). It says why it skips a check (one that needs Linux,
+on macOS; a missing tool, with how to get it; lints CI runs elsewhere), never
+runs the end-to-end tests, and leaves tracked files as they are.
 
 ## Tests
 
@@ -268,9 +268,9 @@ semver-compatible, add no package, gain no version published under seven days
 ago and pass every workflow merge automatically. A held pull request stays open
 with the reason in the log of its **Dependabot auto-merge** run, and is judged
 again when that run is re-run or Dependabot pushes to it; otherwise merge it by
-hand. Commit changes to `Cargo.lock` and `fuzz/Cargo.lock` together, and when
-Security fails on an advisory, update the crate by hand rather than wait for
-Dependabot.
+hand. Dependabot updates `Cargo.lock` and `fuzz/Cargo.lock` in separate pull
+requests, so the two can differ; a change by hand updates both. When Security
+fails on an advisory, update the crate by hand rather than wait for Dependabot.
 
 `main` is the development branch, and its commits are tested after they are
 pushed. `stable` follows the newest commit on `main` that passed CI, E2E and

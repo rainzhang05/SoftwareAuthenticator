@@ -16,10 +16,11 @@ name: Fuzz
 #   the seeds, which include the inputs of every crash fixed so far. It costs
 #   about five minutes of runner time per push, most of it the build. Pull
 #   requests do not run it, except those that change the fuzz crate's own
-#   dependencies (Dependabot's fuzz/Cargo.lock updates): the auto-merge
-#   (.github/scripts/dependabot-automerge.sh) waits for this job, the only one
-#   that builds that lockfile. For other pull requests the weekly run and the
-#   push to main catch the same breakage, and PR runs would double the cost.
+#   dependencies (Dependabot's fuzz/Cargo.lock updates): they run it and the six
+#   fuzzing jobs, and the auto-merge (.github/scripts/dependabot-automerge.sh)
+#   waits for the whole workflow, the only one that builds that lockfile. For
+#   other pull requests the weekly run and the push to main catch the same
+#   breakage, and PR runs would double the cost.
 #
 # fuzz/Cargo.lock is checked as committed on pull requests. Elsewhere, when a
 # change to a manifest of the main workspace (a new dependency, a raised version
