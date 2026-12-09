@@ -32,8 +32,9 @@ updates:
     # days without this setting): .github/scripts/dependabot-automerge.sh can
     # merge these PRs without review, and users install from `stable`, which
     # follows main, so the wait gives a compromised or broken release time to
-    # be noticed first. It does not hold back the newer versions Cargo may pick
-    # for packages already in the lockfile that an update needs.
+    # be noticed first. It does not cover the newer versions Cargo may pick for
+    # other packages already in the lockfile, so that script does not merge a
+    # PR while any version its lockfiles gain is under 7 days old either.
     cooldown:
       default-days: 7
     commit-message:

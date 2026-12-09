@@ -5,6 +5,8 @@
 cargo_semver_check.py is tested directly. dependabot-automerge.sh runs with
 DRY_RUN=1 against a fake `gh` that answers from a scripted pull request, so its
 decisions are tested without GitHub. It needs bash, jq and python3 3.11 or later.
+Publish times come from a sparse index the tests write to local files, never
+from the network.
 """
 
 import json
@@ -14,8 +16,11 @@ import subprocess
 import sys
 import tempfile
 import textwrap
+import tomllib
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest import mock
 
 SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
@@ -25,15 +30,42 @@ import cargo_semver_check  # noqa: E402
 REPO = "owner/repo"
 HEAD_SHA = "f" * 40
 BASE_SHA = "b" * 40
+OLD = "2020-01-01T00:00:00Z"
 
 
 def lockfile(**packages):
-    """A Cargo.lock with one [[package]] per name; a list gives several versions."""
+    """A Cargo.lock with one crates.io [[package]] per name; a list gives several versions."""
     lines = ["version = 4", ""]
     for name, versions in packages.items():
         for version in versions if isinstance(versions, list) else [versions]:
-            lines += ["[[package]]", f'name = "{name}"', f'version = "{version}"', ""]
+            lines += ["[[package]]", f'name = "{name}"', f'version = "{version}"']
+            lines += [f'source = "{cargo_semver_check.CRATES_IO}"', ""]
     return "\n".join(lines)
+
+
+def published(*locks, pubtime=OLD):
+    """Index lines for every package in `locks`, published at `pubtime`."""
+    return [
+        {"name": p["name"], "vers": p["version"], "pubtime": pubtime}
+        for lock in locks
+        for p in tomllib.loads(lock).get("package", [])
+    ]
+
+
+def write_index(root, entries):
+    """Write a sparse index of `entries` (index lines) under `root`; return its URL."""
+    Path(root).mkdir(exist_ok=True)
+    for entry in entries:
+        path = Path(root, cargo_semver_check.index_path(entry["name"]))
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a") as handle:
+            handle.write(json.dumps(entry) + "\n")
+    return Path(root).as_uri()
+
+
+def days_ago(days):
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    return (now - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 class CompatibleTest(unittest.TestCase):
@@ -54,15 +86,19 @@ class CompatibleTest(unittest.TestCase):
 
 
 class MainTest(unittest.TestCase):
-    def check(self, base, head):
+    def check(self, base, head, index=None):
+        """Run the script; `index` lists the index lines, by default every
+        package in both lockfiles published long ago."""
         with tempfile.TemporaryDirectory() as tmp:
             base_path, head_path = Path(tmp, "base.lock"), Path(tmp, "head.lock")
             base_path.write_text(base)
             head_path.write_text(head)
+            url = write_index(Path(tmp, "index"), published(base, head) if index is None else index)
             result = subprocess.run(
                 [sys.executable, SCRIPTS / "cargo_semver_check.py", base_path, head_path],
                 capture_output=True,
                 text=True,
+                env=dict(os.environ, CRATES_INDEX_URL=url),
             )
         return result.returncode, result.stdout.strip(), result.stderr.strip()
 
@@ -97,6 +133,55 @@ class MainTest(unittest.TestCase):
         self.assertEqual(status, 1)
         status, _, _ = self.check(lockfile(rand_core=["0.6.4", "0.10.0"]), lockfile(rand_core=["0.6.4", "0.10.1"]))
         self.assertEqual(status, 0)
+
+    def test_a_version_under_7_days_old_is_held(self):
+        base, head = lockfile(sha2="0.11.0"), lockfile(sha2="0.11.1")
+        pubtime = days_ago(2)
+        status, out, _ = self.check(base, head, published(base) + published(head, pubtime=pubtime))
+        self.assertEqual((status, out), (4, f"sha2 0.11.1 was published 2.0 days ago ({pubtime})"))
+
+    def test_a_version_of_unknown_age_is_held(self):
+        base, head = lockfile(sha2="0.11.0"), lockfile(sha2="0.11.1")
+        old = published(base, head)
+        for case, head_lock, index, reason in [
+            ("not from crates.io", head.replace(cargo_semver_check.CRATES_IO, "git+https://example.invalid/sha2"),
+             old, "sha2 0.11.1 is not from crates.io"),
+            ("no package file", head, [], "the crates.io index lookup for sha2 0.11.1 failed"),
+            ("version not listed", head, published(base), "sha2 0.11.1 is not in the crates.io index"),
+            ("no pubtime", head, published(base) + [{"name": "sha2", "vers": "0.11.1"}],
+             "the crates.io index has no publish time for sha2 0.11.1"),
+            ("bad pubtime", head, published(base, head, pubtime="last week"),
+             "the crates.io index has no publish time for sha2 0.11.1"),
+        ]:
+            with self.subTest(case):
+                status, out, err = self.check(base, head_lock, index)
+                self.assertEqual(status, 4, err)
+                self.assertIn(reason, out)
+
+    def test_a_name_that_is_no_crate_name_builds_no_url(self):
+        base, head = lockfile(**{"../sha2": "0.11.0"}), lockfile(**{"../sha2": "0.11.1"})
+        status, out, _ = self.check(base, head, [])
+        self.assertEqual((status, out), (4, "'../sha2' is not a crate name, so its age is unknown"))
+
+
+class AgeTest(unittest.TestCase):
+    def test_index_paths_follow_cargos_layout(self):
+        for name, path in [("a", "1/a"), ("cc", "2/cc"), ("syn", "3/s/syn"), ("Zbus_macros", "zb/us/zbus_macros")]:
+            self.assertEqual(cargo_semver_check.index_path(name), path)
+
+    def test_the_threshold_is_exactly_7_days(self):
+        published_at = datetime(2026, 12, 1, tzinfo=timezone.utc)
+        with tempfile.TemporaryDirectory() as tmp:
+            url = write_index(tmp, [{"name": "sha2", "vers": "0.11.1", "pubtime": "2026-12-01T00:00:00Z"}])
+            with mock.patch.dict(os.environ, CRATES_INDEX_URL=url):
+                too_young = cargo_semver_check.too_young
+                source = cargo_semver_check.CRATES_IO
+                just_under = published_at + timedelta(days=7, seconds=-1)
+                self.assertEqual(
+                    too_young("sha2", "0.11.1", source, just_under),
+                    "sha2 0.11.1 was published 6.9 days ago (2026-12-01T00:00:00Z)",
+                )
+                self.assertIsNone(too_young("sha2", "0.11.1", source, published_at + timedelta(days=7)))
 
 
 FAKE_GH = textwrap.dedent(
@@ -150,11 +235,15 @@ class AutomergeScriptTest(unittest.TestCase):
 
     script = SCRIPTS / "dependabot-automerge.sh"
 
-    def run_script(self, files, lockfiles, runs=None, branch="dependabot/cargo/sha2-0.11.1", dry_run=True):
+    def run_script(
+        self, files, lockfiles, runs=None, branch="dependabot/cargo/sha2-0.11.1", dry_run=True, index=None
+    ):
         """Run the script for a Dependabot PR changing `files`.
 
-        `lockfiles` maps "path@ref" (ref "base" or "head") to content. With
-        `dry_run` false the script goes on to merge, against the fake gh.
+        `lockfiles` maps "path@ref" (ref "base" or "head") to content. `index`
+        lists the index lines, by default every package in `lockfiles`
+        published long ago. With `dry_run` false the script goes on to merge,
+        against the fake gh.
         """
         with tempfile.TemporaryDirectory() as tmp:
             bin_dir = Path(tmp, "bin")
@@ -185,6 +274,9 @@ class AutomergeScriptTest(unittest.TestCase):
                 os.environ,
                 PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
                 FAKE_GH_STATE=str(state_path),
+                CRATES_INDEX_URL=write_index(
+                    Path(tmp, "index"), published(*lockfiles.values()) if index is None else index
+                ),
                 DRY_RUN="1" if dry_run else "0",
                 REPO=REPO,
                 HEAD_SHA=HEAD_SHA,
@@ -287,6 +379,18 @@ class AutomergeScriptTest(unittest.TestCase):
             {"Cargo.lock@base": lockfile(sha2="0.11.0"), "Cargo.lock@head": lockfile(sha2="0.11.1", zeroize="1.8.0")},
         )
         self.assert_skips(out, "Cargo.lock adds +zeroize 1.8.0; a new package needs review")
+
+    def test_a_version_under_7_days_old_is_not_merged(self):
+        base, head = lockfile(sha2="0.11.0"), lockfile(sha2="0.11.1")
+        pubtime = days_ago(2)
+        out, calls = self.run_script(
+            ["Cargo.lock"],
+            {"Cargo.lock@base": base, "Cargo.lock@head": head},
+            dry_run=False,
+            index=published(base) + published(head, pubtime=pubtime),
+        )
+        self.assert_skips(out, f"Cargo.lock: sha2 0.11.1 was published 2.0 days ago ({pubtime}); a version needs 7")
+        self.assertFalse(any(c[:2] == ["pr", "merge"] for c in calls))
 
     def test_other_files_are_not_merged(self):
         out, _ = self.run_script(

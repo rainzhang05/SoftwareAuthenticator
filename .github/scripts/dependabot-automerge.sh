@@ -17,6 +17,9 @@
 #   - no Cargo.lock it changes gains a package name that the lockfile on main
 #     lacks: a new package needs review, however compatible the update that
 #     pulled it in (a new version of a package already there is judged as above)
+#   - every version those Cargo.lock files gain was published on crates.io at
+#     least 7 days ago: Dependabot's cooldown covers only the dependencies it
+#     names, not the newer versions of other packages an update pulls in
 #   - the PR changes nothing except Cargo.toml / Cargo.lock files
 #
 # Set DRY_RUN=1 to print the decision without merging (usable locally with gh auth).
@@ -79,6 +82,7 @@ while IFS= read -r lockfile; do
   case $verdict in
     0) echo "$lockfile: compatible changes: $changes" ;;
     3) skip "$lockfile adds $changes; a new package needs review" ;;
+    4) skip "$lockfile: $changes; a version needs 7 days on crates.io before it merges without review" ;;
     *) skip "$lockfile has semver-incompatible version changes; they need review" ;;
   esac
 done <<<"$lockfiles"
