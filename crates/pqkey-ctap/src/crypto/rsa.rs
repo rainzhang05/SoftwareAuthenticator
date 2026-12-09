@@ -7,7 +7,7 @@ use core::{convert::Infallible, fmt};
 use p256::elliptic_curve::bigint::ConcatenatingMul;
 use rand_core::{TryCryptoRng, TryRng};
 use rsa::{
-    BoxedUint, RsaPrivateKey,
+    BoxedUint, PrivateKey,
     signature::{RandomizedSigner, SignatureEncoding},
     traits::{PrivateKeyParts, PublicKeyParts},
 };
@@ -79,7 +79,7 @@ pub(crate) fn generate<R: TryCryptoRng + ?Sized>(
         let mut shake = Shake256::default();
         shake.update(b"pqkey/v1/rsa-key/");
         shake.update(&seed[..]);
-        let key = RsaPrivateKey::new(&mut ShakeRng(shake.finalize_xof()), 2048)
+        let key = PrivateKey::new(&mut ShakeRng(shake.finalize_xof()), 2048)
             .map_err(|_| CryptoError::KeyDerivation)?;
         Ok(secret_bytes(&key))
     })
@@ -107,7 +107,7 @@ pub(crate) fn primes(
     let p = Zeroizing::new(BoxedUint::from_be_slice(p, 1024).map_err(|_| CryptoError::InvalidKey)?);
     let q = Zeroizing::new(BoxedUint::from_be_slice(q, 1024).map_err(|_| CryptoError::InvalidKey)?);
     let n = Zeroizing::new(p.concatenating_mul(&q));
-    if n.bits() != 2048 {
+    if n.bit_width() != 2048 {
         return Err(CryptoError::InvalidKey);
     }
     Ok((p, q))
@@ -116,15 +116,15 @@ pub(crate) fn primes(
 /// Reconstruct only [`primes`] of the right shape. The crate's reconstruction
 /// and validation also computes d mod lcm(p-1, q-1) and CRT values, and
 /// rejects numbers that form no key.
-pub(crate) fn signing_key(bytes: &[u8]) -> Result<RsaPrivateKey, CryptoError> {
+pub(crate) fn signing_key(bytes: &[u8]) -> Result<PrivateKey, CryptoError> {
     let (p, q) = primes(bytes)?;
-    RsaPrivateKey::from_p_q((*p).clone(), (*q).clone(), 65537u64.into())
+    PrivateKey::from_p_q((*p).clone(), (*q).clone(), 65537u64.into())
         .map_err(|_| CryptoError::InvalidKey)
 }
 
 /// Serialize only the primes, never d or the CRT values. Secret copies of
 /// the crate's heap integers and their byte encodings are zeroized on drop.
-pub(crate) fn secret_bytes(key: &RsaPrivateKey) -> Zeroizing<Vec<u8>> {
+pub(crate) fn secret_bytes(key: &PrivateKey) -> Zeroizing<Vec<u8>> {
     let mut bytes = Zeroizing::new(Vec::with_capacity(256));
     for prime in key.primes() {
         let encoded = Zeroizing::new(prime.to_be_bytes());
@@ -134,13 +134,13 @@ pub(crate) fn secret_bytes(key: &RsaPrivateKey) -> Zeroizing<Vec<u8>> {
 }
 
 /// The RFC 8230 §4 public key, built on the scrubbed stack.
-pub(crate) fn cose_public_key(alg: CoseAlg, key: &RsaPrivateKey) -> Result<Vec<u8>, CryptoError> {
+pub(crate) fn cose_public_key(alg: CoseAlg, key: &PrivateKey) -> Result<Vec<u8>, CryptoError> {
     with_scrubbed_stack(|| try_rsa_key(alg, &key.n().to_be_bytes()))
 }
 
 /// Blind every private operation using the fallible operating-system RNG.
 pub(crate) fn sign(
-    key: &RsaPrivateKey,
+    key: &PrivateKey,
     padding: Padding,
     hash: Hash,
     message: &[u8],
@@ -150,7 +150,7 @@ pub(crate) fn sign(
 
 /// The signing entry point with an injectable fallible RNG for failure tests.
 fn sign_with_rng<R: TryCryptoRng + ?Sized>(
-    key: &RsaPrivateKey,
+    key: &PrivateKey,
     padding: Padding,
     hash: Hash,
     message: &[u8],
@@ -158,7 +158,7 @@ fn sign_with_rng<R: TryCryptoRng + ?Sized>(
 ) -> Result<Vec<u8>, CryptoError> {
     with_scrubbed_stack(|| {
         // Explicit dispatch keeps each algorithm's padding, hash and salt
-        // visible. The ordinary PSS SigningKey does not blind the operation.
+        // visible. Both paddings' signing keys blind the operation with rng.
         let signature = match (padding, hash) {
             (Padding::Pkcs1v15, Hash::Sha256) => {
                 rsa::pkcs1v15::SigningKey::<Sha256>::new(key.clone())
@@ -176,17 +176,17 @@ fn sign_with_rng<R: TryCryptoRng + ?Sized>(
                     .map(|s| s.to_vec())
             }
             (Padding::Pss, Hash::Sha256) => {
-                rsa::pss::BlindedSigningKey::<Sha256>::new_with_salt_len(key.clone(), 32)
+                rsa::pss::SigningKey::<Sha256>::new_with_salt_len(key.clone(), 32)
                     .try_sign_with_rng(rng, message)
                     .map(|s| s.to_vec())
             }
             (Padding::Pss, Hash::Sha384) => {
-                rsa::pss::BlindedSigningKey::<Sha384>::new_with_salt_len(key.clone(), 48)
+                rsa::pss::SigningKey::<Sha384>::new_with_salt_len(key.clone(), 48)
                     .try_sign_with_rng(rng, message)
                     .map(|s| s.to_vec())
             }
             (Padding::Pss, Hash::Sha512) => {
-                rsa::pss::BlindedSigningKey::<Sha512>::new_with_salt_len(key.clone(), 64)
+                rsa::pss::SigningKey::<Sha512>::new_with_salt_len(key.clone(), 64)
                     .try_sign_with_rng(rng, message)
                     .map(|s| s.to_vec())
             }
@@ -383,21 +383,21 @@ mod tests {
         for (alg, signature) in [
             (
                 CoseAlg::PS256,
-                rsa::pss::BlindedSigningKey::<Sha256>::new_with_salt_len(key.clone(), 0)
+                rsa::pss::SigningKey::<Sha256>::new_with_salt_len(key.clone(), 0)
                     .try_sign_with_rng(&mut getrandom::SysRng, &MESSAGE)
                     .expect("sign")
                     .to_vec(),
             ),
             (
                 CoseAlg::PS384,
-                rsa::pss::BlindedSigningKey::<Sha384>::new_with_salt_len(key.clone(), 32)
+                rsa::pss::SigningKey::<Sha384>::new_with_salt_len(key.clone(), 32)
                     .try_sign_with_rng(&mut getrandom::SysRng, &MESSAGE)
                     .expect("sign")
                     .to_vec(),
             ),
             (
                 CoseAlg::PS512,
-                rsa::pss::BlindedSigningKey::<Sha512>::new_with_salt_len(key, 48)
+                rsa::pss::SigningKey::<Sha512>::new_with_salt_len(key, 48)
                     .try_sign_with_rng(&mut getrandom::SysRng, &MESSAGE)
                     .expect("sign")
                     .to_vec(),

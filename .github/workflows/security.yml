@@ -71,8 +71,8 @@ jobs:
         with:
           tool: cargo-audit@0.22.2
 
-      # .cargo/audit.toml mirrors the documented Marvin exception in deny.toml.
-      # Every other vulnerability against the locked tree fails this job.
+      # No advisory is ignored: any vulnerability against the locked tree
+      # fails this job.
       - name: Audit dependencies
         run: cargo audit
 

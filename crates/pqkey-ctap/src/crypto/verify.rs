@@ -17,7 +17,7 @@ use sha2::{Digest, Sha256, Sha384, Sha512};
 
 use crate::CoseAlg;
 use p256::elliptic_curve::bigint::Odd;
-use rsa::{BoxedUint, RsaPublicKey, signature::Verifier};
+use rsa::{BoxedUint, signature::Verifier};
 
 /// Why [`verify_signature`] rejected a signature.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -349,7 +349,7 @@ fn verify_rsa(
     let e = BoxedUint::from(65537u64);
     let verified = if pss {
         let key =
-            RsaPublicKey::new(n, e).map_err(|_| malformed("invalid RSA public key".into()))?;
+            rsa::PublicKey::new(n, e).map_err(|_| malformed("invalid RSA public key".into()))?;
         let signature = rsa::pss::Signature::try_from(signature)
             .map_err(|_| VerificationError::BadSignature)?;
         match hash {

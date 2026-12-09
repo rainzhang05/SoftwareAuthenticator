@@ -52,7 +52,7 @@ pub enum CredentialSecretKey {
     /// derives the private key anew.
     Ed448(Seed),
     /// RSA-2048, reconstructed from its primes with e = 65537.
-    Rsa(::rsa::RsaPrivateKey),
+    Rsa(::rsa::PrivateKey),
 }
 
 impl CredentialSecretKey {

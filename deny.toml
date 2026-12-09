@@ -9,8 +9,8 @@
 # pin and this file together.
 #
 # This file is the *source of truth* for which known findings are tolerated.
-# Should a vulnerability ever need to be ignored here, mirror it into a
-# matching entry in .cargo/audit.toml.
+# Should a vulnerability ever need to be ignored here, ignore it for cargo
+# audit too, in a .cargo/audit.toml.
 
 [graph]
 # Check the dependency graph with every feature enabled: an advisory hiding
@@ -41,11 +41,9 @@ unsound = "all"
 # of this repo; that should be loud, not a hard stop on every open PR.
 yanked = "warn"
 
-# An entry needs the advisory ID, a reason, and what makes it go away.
-# Mirrored in .cargo/audit.toml; no other vulnerability is tolerated.
-ignore = [
-    { id = "RUSTSEC-2023-0071", reason = "pqkey never decrypts with RSA. It signs locally on the user's computer, blinds every RSA signature, requires approval for registration, and follows CTAP user-presence rules for assertions. This prevents a remote attacker from collecting the private-operation timings Marvin needs. Remove this ignore when the advisory lists a patched rsa release." },
-]
+# No advisory is tolerated. An entry would need the advisory ID, a reason, and
+# what makes it go away.
+ignore = []
 
 # ---------------------------------------------------------------------------
 # licenses

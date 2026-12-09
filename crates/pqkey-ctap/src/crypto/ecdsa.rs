@@ -98,7 +98,7 @@ where
     let n_minus_one = NonZero::new(n.wrapping_sub(&Uint::ONE))
         .into_option()
         .ok_or(CryptoError::KeyDerivation)?;
-    let length = (n.bits() as usize + 64).div_ceil(8);
+    let length = (n.bit_width() as usize + 64).div_ceil(8);
     let start = U640::BYTES
         .checked_sub(length)
         .ok_or(CryptoError::KeyDerivation)?;
