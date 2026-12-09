@@ -700,6 +700,39 @@ fn any_other_error_rereading_the_pin_state_still_fails_closed() {
     }
 }
 
+/// A PIN or PIN/UV policy changed in the store underneath a running engine,
+/// as `pqkey repair` or a failed reset can change it, ends every token at the
+/// next reread; a changed retry counter alone does not.
+#[test]
+fn a_stored_pin_or_policy_change_ends_tokens_and_a_retry_change_does_not() {
+    let store = TestStore::new();
+    let (mut app, _) = app_with_store(store.clone(), [0x72; 16], [], &NEVER_INTERRUPTED);
+    set_pin_padded(&mut app, ClassicPinProtocol::V2, &padded_pin(PIN)).expect("setPIN");
+    let rewrite = |change: fn(&mut PinStateRecord)| {
+        let mut record = store.pin_state().unwrap().expect("a stored PIN state");
+        change(&mut record);
+        store
+            .clone()
+            .set_pin_state(&record)
+            .expect("rewrite the PIN state");
+    };
+
+    let token = get_pin_token(&mut app, ClassicPinProtocol::V2, PIN).expect("correct PIN");
+    rewrite(|record| record.pin_retries -= 1);
+    pin_options(&mut app);
+    assert!(token_authorizes(&mut app, &token), "a retry change");
+
+    let token = get_pin_token(&mut app, ClassicPinProtocol::V2, PIN).expect("correct PIN");
+    rewrite(|record| record.pin_hash = Some(pin_hash(b"5678")));
+    pin_options(&mut app);
+    assert!(!token_authorizes(&mut app, &token), "a PIN change");
+
+    let token = get_pin_token(&mut app, ClassicPinProtocol::V2, b"5678").expect("the new PIN");
+    rewrite(|record| record.min_pin_length += 1);
+    pin_options(&mut app);
+    assert!(!token_authorizes(&mut app, &token), "a policy change");
+}
+
 /// An app over `store` whose reads of the PIN state fail with an I/O error at
 /// start-up and then `more` times.
 fn start_with_io_errors(store: &TestStore, more: usize) -> TestApp {

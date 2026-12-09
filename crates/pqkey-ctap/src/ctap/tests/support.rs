@@ -264,6 +264,9 @@ pub(super) struct Faults {
     pub(super) pin_state_durability: Option<crate::store::CommitDurability>,
     pub(super) clear_unconfirmed: bool,
     pub(super) attestation: bool,
+    /// `attestation` returns a record whose key is unusable, which every
+    /// real store refuses to keep.
+    pub(super) unusable_attestation: bool,
     pub(super) clear: bool,
     /// `clear` publishes the default state, then fails.
     pub(super) clear_after_publishing: bool,
@@ -493,6 +496,12 @@ impl CredentialStore for TestStore {
 
     fn attestation(&self) -> Result<Option<AttestationRecord>, StoreError> {
         self.fail_if(|faults| faults.attestation)?;
+        if self.lock().faults.unusable_attestation {
+            return Ok(Some(AttestationRecord {
+                private_key: [0; 32],
+                certificate_chain: vec![vec![0x30]],
+            }));
+        }
         self.lock().store.attestation()
     }
 

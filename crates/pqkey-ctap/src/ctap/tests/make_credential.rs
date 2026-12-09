@@ -1,6 +1,7 @@
 //! authenticatorMakeCredential tests.
 
-use super::support::new_app;
+use super::hmac_secret_mc::creation_request;
+use super::support::{NEVER_INTERRUPTED, app_with_store, new_app};
 use super::support::{TestStore, install_pin_uv_auth_token, token_pin_auth};
 use super::support::{created_credential, response_auth_data, stored};
 use crate::ctap::AttestationMode;
@@ -777,4 +778,26 @@ fn make_credential_exclude_list_ignores_other_credential_types() {
         )),
         Err(CTAP2_ERR_CREDENTIAL_EXCLUDED)
     );
+}
+
+/// makeCredential builds its whole response before it stores the
+/// credential: a request that fails stores nothing, and the account's
+/// passkey is not replaced by one the platform never received.
+#[test]
+fn make_credential_stores_nothing_when_its_response_cannot_be_built() {
+    let store = TestStore::new();
+    store.faults(|faults| faults.unusable_attestation = true);
+    let (mut app, _) = app_with_store(store.clone(), [0x75; 16], [], &NEVER_INTERRUPTED);
+    let request = creation_request(CoseAlg::ES256, true, canonical_map(vec![]), None, 1);
+    app.set_attestation_mode(AttestationMode::None);
+    app.handle_make_credential(&request)
+        .expect("first registration");
+    let before = store.credentials();
+
+    app.set_attestation_mode(AttestationMode::Certificate);
+    assert_eq!(
+        app.handle_make_credential(&request),
+        Err(CTAP2_ERR_PROCESSING)
+    );
+    assert_eq!(store.credentials(), before);
 }

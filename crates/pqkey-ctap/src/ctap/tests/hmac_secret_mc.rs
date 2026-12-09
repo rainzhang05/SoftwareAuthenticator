@@ -410,22 +410,38 @@ fn creation_requires_true_hmac_secret_and_reports_typed_input_errors() {
         );
         assert!(stored(&app).is_empty());
     }
+    // The companion check comes before the pinUvAuthParam is verified and
+    // before any prompt.
     for companion in [None, Some(Value::Bool(false))] {
-        let mut entries = vec![(text("hmac-secret-mc"), Value::Bool(true))];
-        if let Some(value) = companion {
-            entries.push((text("hmac-secret"), value));
+        for bad_auth in [false, true] {
+            let mut entries = vec![(text("hmac-secret-mc"), Value::Bool(true))];
+            if let Some(value) = companion.clone() {
+                entries.push((text("hmac-secret"), value));
+            }
+            let (mut app, presence) = scripted_app([0x65; 16], []);
+            if bad_auth {
+                // Not the token the request's pinUvAuthParam is made with.
+                let token = [0x66; 32];
+                install_pin_uv_auth_token(
+                    &mut app,
+                    ClassicPinProtocol::V2,
+                    token,
+                    PIN_PERMISSION_MC,
+                    None,
+                );
+            }
+            assert_eq!(
+                app.handle_make_credential(&creation_request(
+                    CoseAlg::ES256,
+                    true,
+                    canonical_map(entries),
+                    bad_auth.then_some(ClassicPinProtocol::V2),
+                    1
+                )),
+                Err(CTAP2_ERR_MISSING_PARAMETER)
+            );
+            assert_eq!(presence.take(), [], "no prompt");
         }
-        let mut app = test_app([0x65; 16]);
-        assert_eq!(
-            app.handle_make_credential(&creation_request(
-                CoseAlg::ES256,
-                true,
-                canonical_map(entries),
-                None,
-                1
-            )),
-            Err(CTAP2_ERR_MISSING_PARAMETER)
-        );
     }
 }
 
