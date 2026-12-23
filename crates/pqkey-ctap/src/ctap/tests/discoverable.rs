@@ -742,3 +742,18 @@ fn rsa_randomness_failure_fails_registration_without_storing_a_record() {
         }
     }
 }
+
+#[test]
+fn discoverable_credentials_answer_only_their_relying_party() {
+    let mut app = test_app([0x6f; 16]);
+    register(&mut app, &[0x01], rk(true));
+    assert_eq!(
+        app.handle_get_assertion(&get_assertion_request(
+            &[0x22; 32],
+            "other.example",
+            None,
+            None
+        )),
+        Err(CTAP2_ERR_NO_CREDENTIALS)
+    );
+}

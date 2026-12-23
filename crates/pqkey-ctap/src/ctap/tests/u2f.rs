@@ -808,3 +808,19 @@ fn a_pin_state_u2f_reads_with_always_uv_set_still_refuses_u2f() {
         assert_eq!(data(&app.call_u2f(&[0, 3, 0, 0])), b"U2F_V2");
     }
 }
+
+#[test]
+fn enforced_authentication_asks_the_user_and_a_refusal_signs_nothing() {
+    let (mut app, log) = scripted_app(
+        [12; 16],
+        [PresenceOutcome::Approved, PresenceOutcome::Denied],
+    );
+    let registration = register(&mut app);
+    log.take();
+    assert_eq!(
+        app.call_u2f(&auth_request(3, handle(&registration), &application())),
+        SW_CONDITIONS_NOT_SATISFIED.to_be_bytes()
+    );
+    let events = log.take();
+    assert!(events.iter().any(|e| matches!(e, PresenceEvent::Asked(r) if r.operation == PresenceOperation::U2fAuthenticate)));
+}
