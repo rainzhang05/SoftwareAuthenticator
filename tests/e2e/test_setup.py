@@ -6,10 +6,13 @@ Ordinary E2E runs skip it to protect a developer's personal installation.
 The service runs under the shipped unit's system call filter, and the test
 fails if the filter refuses the daemon any call (seccomp_audit.py). That needs
 the host prepared as .github/workflows/e2e.yml does: the user manager started
-with SYSTEMD_LOG_SECCOMP=1, and kernel.printk_ratelimit=0.
+with SYSTEMD_LOG_SECCOMP=1, and kernel.printk_ratelimit=0. No udev rule but
+the shipped ones may give the user the key's device.
 """
 import os
 from pathlib import Path
+import stat
+import subprocess
 
 import pytest
 from fido2.ctap import CtapError
@@ -33,6 +36,16 @@ SHOWN = 100
 
 def first(lines):
     return lines[:SHOWN] + ([f"... and {len(lines) - SHOWN} more"] if len(lines) > SHOWN else [])
+
+
+def check_node(path):
+    """The shipped udev rules give the key's device to its user alone."""
+    found = os.stat(path)
+    assert (found.st_uid, stat.S_IMODE(found.st_mode)) == (os.getuid(), 0o600)
+    assert "system.posix_acl_access" not in os.listxattr(path)
+    properties = subprocess.run(["udevadm", "info", "--query=property", f"--name={path}"],
+                                check=True, capture_output=True, text=True).stdout
+    assert "snap_firefox_firefox" in properties and "uaccess" not in properties, properties
 
 
 @pytest.fixture
@@ -64,6 +77,7 @@ def test_install_setup_rerun_update_and_pin_policy_over_real_hid(tmp_path, filte
         status, output = run(install, env)
         assert status != 0 and "pqkey is ready." not in output, output
         assert "pqkey pin" in output, output
+        check_node(node(env))
         with client.open_device(node(env)) as device:
             assert Ctap2(device).get_info().options["clientPin"] is False
         filter_check.observe()

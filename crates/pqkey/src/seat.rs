@@ -1,10 +1,11 @@
 //! Whether the key's device may exist: who is active on its seat.
 //!
-//! udev gives the key's hidraw node to the user whose session logind records
-//! as active on the node's seat (the `uaccess` tag), and a file opened on the
-//! node keeps working after that moves on. So the key keeps a device only
-//! while the seat's active session is one of its own user's, or no session is
-//! active there, when udev gives the node to nobody.
+//! The key keeps a device only while the seat's active session is one of its
+//! own user's, or no session is active there. The shipped udev rules give the
+//! device's hidraw node to the key's user alone; where they do not apply, udev
+//! gives it to the user whose session logind records as active on the node's
+//! seat (the `uaccess` tag), and a file opened on the node keeps working after
+//! that moves on.
 //!
 //! logind writes each state of a seat to a new file, which it renames, or
 //! for a seat's first record may link, into place as the seat's record, so
@@ -41,7 +42,7 @@ const WAIT: Duration = Duration::from_millis(100);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Active {
     /// No session is active there, logind knows no such seat, or logind does
-    /// not run: udev gives the device to no user.
+    /// not run: `uaccess` gives the device to no user.
     Nobody,
     /// The session `id` of the user `uid`.
     Session { id: String, uid: u32 },

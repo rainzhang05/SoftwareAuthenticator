@@ -222,16 +222,16 @@ accounts, where A runs the key and B is another user, switching with the
 desktop's "Switch User" or `loginctl activate SESSION`.
 
 1. As A, `pqkey status` names the device, say `/dev/hidraw3`;
-   `getfacl /dev/hidraw3` lists `user:A:rw-`, and `journalctl --user -u pqkey`
-   has "watching /run/systemd/seats". Keep a file open on the device:
-   `exec 3<>/dev/hidraw3`.
+   `ls -l /dev/hidraw3` shows `crw-------` and A as the owner, and
+   `journalctl --user -u pqkey` has "watching /run/systemd/seats". Keep a file
+   open on the device: `exec 3<>/dev/hidraw3`.
 2. Switch to B. `grep ACTIVE_UID /run/systemd/seats/seat0` shows B's uid. As
    B, `fido2-token -L` lists no device `0x1209`:`0x0001` (if B runs no key of
    their own), and `fido2-token -I /dev/hidraw3` fails, unless another device
    has taken that node.
 3. Switch back to A. A's journal has "removing the key's device" and
    "the key plugs its device in again"; `pqkey status` names a device again,
-   perhaps another node, whose ACL lists A but not B. In step 1's terminal,
+   perhaps another node, which again only A can open. In step 1's terminal,
    `cat <&3 >/dev/null` fails with an input/output error.
 4. As A, end B's session without switching to it:
    `sudo loginctl terminate-session SESSION`, with B's session from
@@ -245,7 +245,7 @@ desktop's "Switch User" or `loginctl activate SESSION`.
    names a device again.
 
 These steps do not race for the device in the moment of a switch
-([SECURITY.md](../SECURITY.md#other-users-sessions)).
+([SECURITY.md](../SECURITY.md#device-access)).
 
 ## Continuous integration and releases
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Disposable GitHub-hosted runner only. The installer is the sole setup/update path.
-# LightDM gives our fresh user a real active logind seat, so the shipped uaccess
-# rule is tested. No test HID ownership/permission rule is installed.
+# LightDM gives our fresh user a real active logind seat, which the key watches.
+# The shipped udev rules are tested: no test HID ownership/permission rule is installed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mode=${1:-}

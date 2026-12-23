@@ -9,9 +9,9 @@
 # anyone needs the device:
 #   echo uhid | sudo tee /etc/modules-load.d/uhid.conf
 #
-# The file name must sort before 73-seat-late.rules, which is where systemd
-# acts on the "uaccess" tag set below, and before the 70-snap.*.rules that
-# snapd writes, which act on the snap tags.
+# The file name must sort after 60-fido-id.rules, which sets the property
+# cleared below, before 70-uaccess.rules, which acts on it, and before the
+# 70-snap.*.rules that snapd writes, which act on the snap tags.
 
 ACTION=="remove", GOTO="pqkey_end"
 
@@ -36,26 +36,31 @@ SUBSYSTEM=="misc", KERNEL=="uhid", GROUP="plugdev", MODE="0660"
 # if you pass --vendor-id or --product-id. Real USB security keys never match,
 # even with the same IDs.
 #
-# systemd 244 and later already recognise any hidraw device with a FIDO
-# report descriptor, this one included (60-fido-id.rules, 70-uaccess.rules),
-# and give the user of the active local session access to it. This rule does
-# the same where that is missing, and gives the node mode 0600, so no other
-# user can open it through its mode: whoever can open the node can send the
-# authenticator any request. Each request that needs user presence shows a
-# desktop notification the user has to approve. Other rules may still grant
-# access through an ACL as they do for hardware keys: on Ubuntu, sssd's
-# 90-sssd-token-access.rules gives the sssd user every security token's node,
-# this one included.
+# Whoever can open the node can send the authenticator any request, so only
+# the user who runs the key gets it, whose ID pqkey puts in HID_PHYS. As for
+# any security key, systemd would also give it to each user who becomes active
+# on the seat (70-uaccess.rules), and an open of theirs still under way when
+# the key replaces its device could reach the new one: hence no
+# ID_SECURITY_TOKEN, and the "seat" tag, for loginctl attach, set here. RUN,
+# as systemd 258 and later refuse an OWNER that is not a system user, or warn
+# that they will. A device that names no user stays root's; never give it
+# "uaccess": one that is gone before udev reads its user looks the same.
 #
 # Browsers packaged as snaps (Firefox and Chromium on Ubuntu) can only open
 # devices that udev tags for them: snapd's device cgroup admits a node tagged
 # snap_<snap>_<app>. Its u2f-devices interface tags hardware keys by their USB
 # vendor and product IDs, which a uhid device does not have, so this rule
 # tags the node for the Firefox and Chromium snaps itself. The tags give a
-# snap no more than the node's mode and ACL do. For another browser snap, add
+# snap no more than the node's owner and mode do. For another browser snap, add
 # TAG+="snap_<snap>_<app>" with the names in its /etc/udev/rules.d/70-snap.*
 # file.
-SUBSYSTEM=="hidraw", KERNEL=="hidraw*", DEVPATH=="/devices/virtual/misc/uhid/0003:1209:0001.*", \
-  MODE="0600", TAG+="uaccess", TAG+="snap_firefox_firefox", TAG+="snap_chromium_chromium"
+SUBSYSTEM!="hidraw", GOTO="pqkey_end"
+DEVPATH!="/devices/virtual/misc/uhid/0003:1209:0001.*", GOTO="pqkey_end"
+MODE="0600", TAG+="seat", TAG+="snap_firefox_firefox", TAG+="snap_chromium_chromium"
+# On a line of its own: a failed IMPORT would skip it.
+ENV{ID_SECURITY_TOKEN}=""
+IMPORT{parent}="HID_PHYS"
+# "+": an ID, never a user whose name is that number.
+ENV{HID_PHYS}=="?*", ENV{HID_PHYS}!="*[!0-9]*", RUN+="/bin/chown +$env{HID_PHYS} $devnode"
 
 LABEL="pqkey_end"

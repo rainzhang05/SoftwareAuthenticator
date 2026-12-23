@@ -19,7 +19,7 @@ use nix::errno::Errno;
 use nix::fcntl::{FcntlArg, OFlag, fcntl};
 use nix::poll::{PollFd, PollFlags, PollTimeout, poll, ppoll};
 use nix::sys::time::TimeSpec;
-use nix::unistd::{read, write};
+use nix::unistd::{getuid, read, write};
 use std::cell::Cell;
 use std::fs::OpenOptions;
 use std::io;
@@ -382,6 +382,9 @@ fn descriptor_to_create2(descriptor: &HidDeviceDescriptor) -> io::Result<raw::uh
     let mut req = raw::uhid_create2_req::default();
     copy_str_to_array(&descriptor.name, &mut req.name);
     copy_str_to_array(&descriptor.uniq, &mut req.uniq);
+    // The udev rules read this as HID_PHYS and give the hidraw node to the
+    // user it names.
+    copy_str_to_array(&getuid().to_string(), &mut req.phys);
     req.rd_size = CTAPHID_REPORT_DESCRIPTOR.len() as u16;
 
     log::debug!(
@@ -914,6 +917,13 @@ mod tests {
         };
         let descriptor_bytes = &bytes[data_offset..data_offset + CTAPHID_REPORT_DESCRIPTOR.len()];
         assert_eq!(descriptor_bytes, &CTAPHID_REPORT_DESCRIPTOR);
+    }
+
+    #[test]
+    fn the_device_names_the_user_who_runs_the_key() {
+        let req = descriptor_to_create2(&HidDeviceDescriptor::default()).unwrap();
+        let phys = std::ffi::CStr::from_bytes_until_nul(&req.phys).unwrap();
+        assert_eq!(phys.to_str().unwrap(), getuid().to_string());
     }
 
     #[test]

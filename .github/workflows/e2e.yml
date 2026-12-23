@@ -80,8 +80,8 @@ jobs:
       # /dev/uhid and the hidraw nodes of the virtual keys (and nothing else):
       # product IDs 0001 to 0004 for the keys below, 0005 for the one
       # tests/e2e/test_cli.py starts.
-      # The shipped contrib/udev rule is not used because it grants the node
-      # through "uaccess", which needs a logged-in seat that a runner lacks.
+      # The shipped contrib/udev rules cover only product ID 0001; the installer
+      # E2E below reaches its key through them alone.
       - name: Load uhid and grant the job user access
         run: |
           user=$(id -un)
@@ -231,6 +231,12 @@ jobs:
           env -u DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR="$runtime" \
             systemd-run --user --wait --quiet --collect /bin/true
           echo "XDG_RUNTIME_DIR=$runtime" >> "$GITHUB_ENV"
+
+      - name: Leave the installed key's device to the shipped udev rules
+        if: success()
+        run: |
+          sudo sed -i '/hidraw/d' /etc/udev/rules.d/99-e2e-virtual-key.rules
+          sudo udevadm control --reload-rules
 
       # -rA shows the kernel's seccomp records of a passing run too.
       - name: Actual installer and setup over real HID

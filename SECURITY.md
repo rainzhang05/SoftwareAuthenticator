@@ -24,9 +24,9 @@ sensor software cannot press.
   the notification cannot be shown. The test-only `--presence auto-approve`
   approves every request itself.
 - **Other users on the computer.** The state directory is `0700` and its files
-  `0600`. The key's device goes to the user of the session active on the seat,
-  not to remote users, and the key removes it while another user's session or
-  a login screen is active ([Other users' sessions](#other-users-sessions)).
+  `0600`. The udev rules give the key's device to you, within the limits under
+  [Device access](#device-access), and the key removes it while another user's
+  session or a login screen is active.
 - **Copies of the files without the keys.** The credential, PIN, counter and
   large-blob files in `~/.local/share/pqkey`, large-blob keys included, are
   encrypted and authenticated under keys derived from the two root keys in
@@ -57,10 +57,10 @@ sensor software cannot press.
   binary it then runs as `pqkey setup` with your sudo password cached.
   `install.sh` only keeps a password that sudo cached before the build away
   from that code.
-- **The moment another user's session becomes active.** With systemd 257 and
-  older, and with elogind, a program of theirs can use the key without your
-  approval during the switch; [Other users' sessions](#other-users-sessions)
-  says what that gives them and what to do.
+- **Members of `plugdev`, a hardware security key plugged in, and devices the
+  udev rules do not cover.** Other users can then get hold of the key's device;
+  [Device access](#device-access) says when, what that gives them and what to
+  do.
 - **Rolling files back.** Integrity is per file: an older copy of `pin-state`
   restores PIN retries, and deleting it removes the PIN.
 - **Clones.** A copy of the state directory works as well as the original.
@@ -104,65 +104,51 @@ sensor software cannot press.
 
 ### Device access
 
-The daemon opens `/dev/uhid`, which the udev rules give to the `plugdev`
-group. Anyone who can open it can create any HID device, including a keyboard
-that types into your session, so membership in that group is a privilege of
-its own.
+The udev rules give `/dev/uhid`, which the daemon opens, to the `plugdev`
+group. Its members can create any HID device, including a keyboard that types
+into your session, so add only users you trust with that.
 
-The key's own device is mode `0600`, goes to the active session's user, and is
-tagged for the Firefox and Chromium snaps. Other rules can grant it too, as for
-any hardware key: Ubuntu's sssd rules give the `sssd` user every security
-token, and from systemd 260 an `xaccess-` tag grants sessions that are not
-active, which the key does not watch for, though no rule that systemd or pqkey
-ships puts that tag on a security key. A program with such access can send
-requests naming any site while you are at your desktop, so deny any prompt you
-did not start. It can also keep the key busy, and a wrong PIN it sends as your
-client sends yours can make your correct one count as wrong.
+The rules give the key's own device, mode `0600`, to the user who runs the key,
+on any systemd version. Your own programs can open it, in remote sessions too,
+while the key has a device; other users cannot, except as follows:
 
-### Other users' sessions
+- Members of `plugdev`, and so anyone else who runs a key on this computer,
+  can still get hold of the device when the key replaces it. So can another
+  user while a hardware security key is plugged in, theirs or yours; anyone at
+  the USB ports can also plug in a keyboard that types into your session.
+- Without the rules, or with other USB IDs than the default, the device goes to
+  whoever is active on the seat, and a program of theirs can keep it after you
+  are back. There, run `pqkey stop` before you switch users or log out, and
+  `pqkey start` when you are back, but not while `/run` is full: a key that
+  starts without logind's record of the seat takes no one to be active there.
+- Other udev rules, such as an administrator's, can give the device to others.
 
-udev gives the key's device to the user whose session logind's record of the
-seat names as active, and a program that opened the device keeps it after that
-changes. So the key watches the record in `/run/systemd/seats`: while another
-user's session or a login screen is active, it keeps no device, closing it for
-every program and withdrawing its prompts, and `pqkey status` says why. It
-makes a new device once you, or no one, is active, and replaces it at every
-save of the record, even while you stay active.
-
-With systemd 258 and later, logind saves the record before udev gives the new
-user the device, so the key answers none of their requests, short of a narrow
-race. With systemd 257 and older, and with elogind, they get the device a
-moment before the record changes: until the key sees the change, a program of
-theirs that opens it receives a copy of what the key sends, and can, without
-your approval:
+A program that has the device can ask for your approval naming any site, so
+deny any prompt you did not start. Without your approval, it can:
 
 - make silent assertions, which sign in nowhere that checks presence but
   reveal the user IDs, credBlobs and large-blob keys of any site's passkeys at
   the default credProtect level, and of any credential below level 3 whose ID
-  they give;
+  it gives;
 - read getInfo, the PIN retries left and the large-blob array;
-- guess PINs, which can block yours until the key restarts, and the PIN until
-  a reset, which erases every passkey;
+- keep the key busy, make your correct PIN count as wrong, and guess PINs,
+  which can block yours until the key restarts, and then until a reset, which
+  erases every passkey;
 - on a key without a PIN, change its configuration, write large blobs, or set
-  a PIN you do not know, which lets them manage and probe your passkeys and
-  read every large blob until a reset.
+  a PIN and with it manage your passkeys, so keep a PIN set.
 
-The key also keeps no device while it cannot read the record, or one it has
-seen is missing; a record it has never seen counts as a seat without logind.
-As systemd 257 and older, and elogind, remove a record they fail to save but
-still move the device to each new user, do not restart the key while `/run` is
-full. Without inotify the key polls, which can miss a record that comes and
-goes between reads, and says so only in its log. If udev takes over 10 seconds
-to record the device's seat, the key may watch seat0 and miss switches on a
-seat an administrator's rule chose, until it next replaces its device.
+### Other users' sessions
 
-Keep a PIN set, which closes the last bullet. With systemd 257 and older or
-elogind, run `pqkey stop` before you switch users or log out (logging out may
-not stop the key at once), and `pqkey start` when you are back. With
-lingering, the key also runs from boot and after you log out, when a session
-becoming active is a switch too: unless you need lingering, turn it off with
-`loginctl disable-linger`, or else `systemctl --user disable pqkey` keeps the
-key from starting until `pqkey setup` enables it again.
+While another user's session or a login screen is active on the seat, the key
+closes its device for every program and withdraws its prompts, and `pqkey
+status` says why. It makes a new device once you, or no one, is active, and
+whenever logind saves the seat's record in `/run/systemd/seats`. It keeps none
+while it cannot read the record, or one it has seen is missing. It can miss a
+switch without inotify, which only its log says, or if udev takes over 10
+seconds to record the device's seat. With lingering, the key also runs from
+boot and after you log out: where the udev rules do not cover it, turn that off
+with `loginctl disable-linger`, or run `systemctl --user disable pqkey`, which
+lasts until `pqkey setup` or `install.sh` runs again.
 
 ### Privacy
 

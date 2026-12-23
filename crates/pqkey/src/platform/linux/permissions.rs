@@ -34,9 +34,9 @@ pub fn hidraw_nodes_for_descriptor(
 
 /// Log a warning for each of `nodes` every user may open.
 ///
-/// The shipped udev rule makes the node mode 0600 with an ACL for the user of
-/// the active session; without it the mode is up to the system, and a node
-/// every user can open lets any local user ask the key to sign.
+/// The shipped udev rules make the node mode 0600 and give it to the user who
+/// runs the key; without them the mode is up to the system, and a node every
+/// user can open lets any local user ask the key to sign.
 pub fn warn_if_world_accessible(nodes: &[HidrawNode]) {
     for node in nodes {
         let mode = node.mode & 0o777;
@@ -122,34 +122,51 @@ mod tests {
     use crate::test_support::{TempDir, logs};
     use log::Level;
 
-    /// The shipped rule for the key's hidraw node, its continuation lines
-    /// joined.
-    fn hidraw_rule() -> String {
+    /// The shipped rules for the key's hidraw node, without comments.
+    fn hidraw_rules() -> String {
         include_str!("../../../../../contrib/udev/70-pqkey.rules")
-            .replace("\\\n", "")
             .lines()
-            .find(|line| line.starts_with(r#"SUBSYSTEM=="hidraw""#))
-            .expect("a hidraw rule")
-            .to_owned()
+            .skip_while(|line| !line.starts_with(r#"SUBSYSTEM!="hidraw""#))
+            .filter(|line| !line.starts_with('#'))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    /// Only the user the device names may ever get the node: with an ACL for
+    /// the seat's active user, an open of theirs could reach the device the
+    /// key makes after they left.
+    #[test]
+    fn the_udev_rules_give_the_node_to_the_keys_user_alone() {
+        let rules = hidraw_rules();
+        // On a line of its own: beside an IMPORT that fails it is skipped.
+        let cleared = r#"ENV{ID_SECURITY_TOKEN}="""#;
+        assert!(rules.lines().any(|line| line == cleared), "{rules}");
+        assert!(!rules.contains("uaccess"), "{rules}");
+        assert!(
+            rules.contains(
+                r#"ENV{HID_PHYS}!="*[!0-9]*", RUN+="/bin/chown +$env{HID_PHYS} $devnode""#
+            ),
+            "{rules}"
+        );
+        // 70-uaccess.rules tags what still has the property.
+        assert!("70-pqkey.rules" < "70-uaccess.rules");
     }
 
     /// Snap browsers (Ubuntu's Firefox and Chromium) only open devices udev
     /// tags for them, which snapd does by USB IDs a uhid device lacks.
     #[test]
     fn the_udev_rules_let_snap_browsers_open_the_key() {
-        let rule = hidraw_rule();
-        for tag in ["uaccess", "snap_firefox_firefox", "snap_chromium_chromium"] {
-            assert!(rule.contains(&format!(r#"TAG+="{tag}""#)), "{tag}: {rule}");
+        let rules = hidraw_rules();
+        for tag in ["snap_firefox_firefox", "snap_chromium_chromium"] {
+            assert!(
+                rules.contains(&format!(r#"TAG+="{tag}""#)),
+                "{tag}: {rules}"
+            );
         }
-        assert!(rule.contains(r#"MODE="0600""#), "{rule}");
+        assert!(rules.contains(r#"MODE="0600""#), "{rules}");
         // udev reads rules files in the order of their names: snapd acts on
-        // its tags in 70-snap.*.rules, systemd on uaccess in
-        // 73-seat-late.rules.
-        for later in [
-            "70-snap.firefox.rules",
-            "70-snap.chromium.rules",
-            "73-seat-late.rules",
-        ] {
+        // its tags in 70-snap.*.rules.
+        for later in ["70-snap.firefox.rules", "70-snap.chromium.rules"] {
             assert!("70-pqkey.rules" < later, "{later}");
         }
     }

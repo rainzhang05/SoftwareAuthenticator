@@ -45,7 +45,7 @@ pub(crate) fn root_script(system: &System, membership: &Membership) -> Option<Ro
         summary.push("udev rules for /dev/uhid and the key's device".to_owned());
         steps.push(format!(
             "# The udev rules: /dev/uhid for the {UHID_GROUP} group, and the key's device for\n\
-             # the active session's user and the Firefox and Chromium snaps.\n\
+             # the user who runs the key and the Firefox and Chromium snaps.\n\
              cat > {UDEV_RULES_PATH} <<'PQKEY_UDEV_RULES'\n\
              {UDEV_RULES}PQKEY_UDEV_RULES\n\
              chmod 644 {UDEV_RULES_PATH}\n\

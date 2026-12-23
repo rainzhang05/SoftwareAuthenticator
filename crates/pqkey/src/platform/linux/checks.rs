@@ -297,8 +297,7 @@ pub fn browser_problems(system: &System, node: &Path, opened: &io::Result<()>) -
         problems.push(Problem::new(
             format!("you cannot open the key's device {}: {err}", node.display()),
             if err.kind() == ErrorKind::PermissionDenied {
-                "run `pqkey setup`; over SSH, or outside the active local session, browsers there \
-                 cannot use the key"
+                "run `pqkey setup`, then `pqkey stop && pqkey start`"
             } else {
                 "run `pqkey stop && pqkey start`"
             },
@@ -731,10 +730,12 @@ mod tests {
         );
         assert_eq!(browser_problems(&system, node, &Ok(())), []);
         let denied = Err(io::Error::from(ErrorKind::PermissionDenied));
-        assert!(
-            browser_problems(&system, node, &denied)[0]
-                .what
-                .starts_with("you cannot open the key's device /dev/hidraw3")
+        // Setup installs the rules; if they were there, only a new device
+        // gets them applied.
+        assert_problem(
+            &browser_problems(&system, node, &denied)[0],
+            &["you cannot open the key's device /dev/hidraw3"],
+            &["`pqkey setup`", "`pqkey stop && pqkey start`"],
         );
     }
 

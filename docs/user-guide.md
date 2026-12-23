@@ -147,11 +147,10 @@ directory for a key that `pqkey start` ran without the service.
   shown, so the key said no; its journal says why. If your desktop starts its
   own D-Bus session bus, see the comments in
   [`contrib/systemd/user/pqkey.service`](../contrib/systemd/user/pqkey.service).
-- **Programs cannot open the key.** Its device goes to the user of the active
-  local desktop session (`uaccess`): a plain SSH session, a container or an
-  Xvfb display does not get it. Rerun `./install.sh` to repair permissions,
-  and if that does not help, check `getfacl /dev/uhid` and the device that
-  `pqkey status` names.
+- **Programs cannot open the key.** The udev rules give its device to you alone,
+  and only with the default USB IDs. Rerun `./install.sh` to repair
+  permissions, then `pqkey stop && pqkey start`; if that does not help, check
+  `getfacl /dev/uhid` and `ls -l` of the device that `pqkey status` names.
 - **A snap browser never asks for the key.** Snaps open only devices tagged
   for them, and the udev rules tag the key for the Firefox and Chromium snaps.
   If `pqkey status` says the tag is missing, run `./install.sh`.

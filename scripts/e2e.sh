@@ -21,8 +21,8 @@ python3 -c 'import ensurepip' 2>/dev/null || missing+=(python3-venv)
 [ ${#missing[@]} = 0 ] || die "needs ${missing[*]}; on Debian or Ubuntu: sudo apt install ${missing[*]}"
 { [ -r /dev/uhid ] && [ -w /dev/uhid ]; } || die "needs access to /dev/uhid; run ./install.sh first"
 
-# The shipped rules hand a key's device to the desktop session's user, and
-# only for product ID 0001; the test keys use 0001 to 0005.
+# The shipped rules give you a key's device only for product ID 0001; the test
+# keys use 0001 to 0005.
 rule=/etc/udev/rules.d/99-pqkey-e2e.rules
 wanted="SUBSYSTEM==\"hidraw\", DEVPATH==\"/devices/virtual/misc/uhid/0003:1209:000[1-5].*\", OWNER=\"$(id -un)\", MODE=\"0600\""
 if [ "$(cat "$rule" 2>/dev/null)" != "$wanted" ]; then
