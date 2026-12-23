@@ -312,8 +312,10 @@ PIN and configuration writes return `Result<CommitDurability, StoreError>`: an
 error means nothing was published; `Flushed`, that the file and its directory
 were flushed; `Volatile`, an intentional memory store; and `Unconfirmed`, that
 the rename published it but a later flush did not complete, so power loss can
-restore the old record. Flushes do not protect against filesystem snapshots
-or hardware that ignores them. setPIN, changePIN and authenticatorConfig treat
+restore the old record. After an I/O error in that flush, the next mount
+usually restores it even without power loss; if the command succeeded, only
+the key's log warns. Flushes do not protect against filesystem snapshots or
+hardware that ignores them. setPIN, changePIN and authenticatorConfig treat
 publication as commitment: they succeed and adopt the new settings even when
 unconfirmed, so a durability warning does not mean the old PIN or policy is
 still active.
@@ -344,11 +346,12 @@ could be confirmed, so setPIN and PIN checks refuse with CTAP2_ERR_PROCESSING
 before writing, and `pqkey status` reports it.
 
 Other writes also replace files atomically, and report a failed directory
-flush, except large-blob writes, which succeed and log it. A missing or
-corrupt large-blob array is served as the initial array, but any other read
-error answers CTAP2_ERR_PROCESSING, since a platform that took the array for
-empty would write back its own entry alone. Nothing detects a rollback: a
-restored snapshot of the whole store looks like older state.
+flush, except large-blob writes and credential-set publications, which succeed
+and log it. A missing or corrupt large-blob array is served as the initial
+array, but any other read error answers CTAP2_ERR_PROCESSING, since a platform
+that took the array for empty would write back its own entry alone. Nothing
+detects a rollback: a restored snapshot of the whole store looks like older
+state.
 
 ### Credential IDs
 
