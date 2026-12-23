@@ -31,19 +31,23 @@ env:
   RUST_BACKTRACE: 1
 
 jobs:
-  # On x86_64 and on arm64. The tests keep HID traffic at the pace of the
-  # protocol, one transaction at a time. The x86_64 job keeps the plain name.
+  # Both architectures on Ubuntu 24.04, whose libfido2 1.14 the libfido2 tests
+  # were written against, and Ubuntu 26.04 for a current systemd, kernel and
+  # libfido2. The tests keep HID traffic at the pace of the protocol, one
+  # transaction at a time.
   e2e:
-    name: ${{ matrix.arch == 'x86_64' && 'virtual security key' || format('virtual security key ({0})', matrix.arch) }}
+    name: ${{ matrix.name }}
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - arch: x86_64
+          - name: virtual security key
             runner: ubuntu-24.04
-          - arch: aarch64
+          - name: virtual security key (aarch64)
             runner: ubuntu-24.04-arm
+          - name: virtual security key (Ubuntu 26.04)
+            runner: ubuntu-26.04
     timeout-minutes: 45
     permissions:
       contents: read
@@ -60,6 +64,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y fido2-tools dbus-daemon dbus-user-session acl
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          # The action's own key leaves the Ubuntu release out, and a build
+          # script linked against a newer glibc does not start on an older one.
+          key: ${{ matrix.runner }}
 
       # Release mode, as the daemon ships.
       - name: Build pqkey
@@ -267,6 +275,6 @@ jobs:
         if: failure() || cancelled()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: e2e-diagnostics-${{ matrix.arch }}
+          name: e2e-diagnostics-${{ matrix.runner }}
           path: ${{ runner.temp }}/e2e-diagnostics
           retention-days: 14

@@ -1,0 +1,5 @@
+# GitHub hosts this runner, but actionlint 1.7.12 does not know its label yet.
+# Remove this file once actionlint does.
+self-hosted-runner:
+  labels:
+    - ubuntu-26.04

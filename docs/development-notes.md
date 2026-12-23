@@ -113,8 +113,8 @@ the libraries cannot build (python-fido2 2.2.1 cannot encode null). In
 - **Credential management preview:** `test_credential_management_preview.py`
   sends `0x41` through python-fido2's raw command API, whose convenience API
   picks `0x0A`; `ClientPin.get_pin_token(PIN)` gets the legacy grant.
-  `libfido2_credman.py` uses libfido2's native I/O, which sends `0x41`: an
-  ML-DSA-44 key fits its 2 KiB receive buffer but fails its decoder
+  `libfido2_credman.py` uses libfido2's native I/O, which sends `0x41` in 1.14:
+  an ML-DSA-44 key fits its 2 KiB receive buffer but fails its decoder
   (FIDO_ERR_RX_INVALID_CBOR), and an ML-DSA-87 key exceeds the buffer.
   Credentials are never filtered for older decoders.
 - **Brainpool:** `brainpool_vectors.py` regenerates the committed vectors with
